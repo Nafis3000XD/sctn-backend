@@ -5,7 +5,6 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    env: { JWT_SECRET: 'dev_only_change_me' },
     include: ['tests/**/*.test.ts']
   }
 });

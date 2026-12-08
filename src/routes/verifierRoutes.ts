@@ -19,11 +19,13 @@ import {
   getCitizenSummaryForAuthority,
   medicalEmergencyAccess
 } from '../controllers/verifierController';
-import { createUpload, validateUploads } from '../utils/upload';
+import multer from 'multer';
+import { createUpload } from '../utils/upload';
 
 const router = Router();
 
 const upload = createUpload({
+  prefix: 'prescription',
   allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
   maxFileSizeBytes: 5 * 1024 * 1024,
   maxFiles: 2,
@@ -40,13 +42,27 @@ router.get('/consents', getVerifierConsents);
 // Medical visit logs endpoints
 router.get('/medical/visit-logs/:citizenId', getMedicalVisitLogsByDoctor);
 
-router.post('/medical/visit-logs', authorizeRole(['Doctor', 'Admin']), validateUploads(upload.fields([
-  { name: 'prescription', maxCount: 1 },
-  { name: 'prescriptionPdf', maxCount: 1 }
-]), {
-  prescription: ['image/jpeg', 'image/png', 'image/webp'],
-  prescriptionPdf: ['application/pdf']
-}), addMedicalVisitLogByDoctor);
+router.post('/medical/visit-logs', authorizeRole(['Doctor', 'Admin']), (req, res, next) => {
+  upload.fields([
+    { name: 'prescription', maxCount: 1 },
+    { name: 'prescriptionPdf', maxCount: 1 }
+  ])(req, res, (error: unknown) => {
+    if (error instanceof multer.MulterError) {
+      const message = error.code === 'LIMIT_FILE_SIZE'
+        ? 'Prescription file must be 5MB or smaller'
+        : error.message;
+      res.status(400).json({ message });
+      return;
+    }
+
+    if (error instanceof Error) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
+
+    next();
+  });
+}, addMedicalVisitLogByDoctor);
 
 router.delete('/medical/visit-logs/:id', deleteMedicalVisitLogByDoctor);
 

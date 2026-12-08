@@ -1,65 +1,80 @@
-import type { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import prisma from '../db';
-import { getMediaSession } from '../utils/mediaSession';
 
-export function getJwtSecret(): string {
+export const getJwtSecret = (): string => {
   const secret = process.env.JWT_SECRET;
-  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32)) {
-    throw new Error('JWT_SECRET must be at least 32 characters in production.');
+  if (!secret && process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be configured in production');
   }
+
   return secret || 'dev_only_change_me';
-}
+};
 
 export interface AuthRequest extends Request {
-  user?: { userId: string; role: string };
+  user?: { userId: string; role: string; isDemoAccount?: boolean };
+  session?: { id: string; loginIp: string | null; demoVerifiedUntil: Date | null };
 }
 
-function authenticateRequest(allowMediaCookie: boolean) {
-  return async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
-    const header = req.headers.authorization;
-    const token = header?.startsWith('Bearer ')
-      ? header.slice(7)
-      : allowMediaCookie ? getMediaSession(req) : undefined;
-    if (!token) {
-      res.status(401).json({ message: 'Authentication required' });
+export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  const match = req.headers.authorization?.match(/^Bearer (\S+)$/);
+  if (!match) {
+    res.status(401).json({ message: 'Authentication required' });
+    return;
+  }
+
+  let decoded: jwt.JwtPayload;
+  try {
+    const payload = jwt.verify(match[1], getJwtSecret(), { algorithms: ['HS256'] });
+    if (typeof payload === 'string' || typeof payload.userId !== 'string') {
+      res.status(401).json({ message: 'Invalid session. Please sign in again.' });
       return;
     }
+    decoded = payload;
+  } catch {
+    res.status(401).json({ message: 'Invalid or expired session. Please sign in again.' });
+    return;
+  }
 
-    let userId: string;
-    try {
-      const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
-      if (typeof decoded === 'string' || typeof decoded.userId !== 'string') {
-        throw new Error('Invalid session');
-      }
-      userId = decoded.userId;
-    } catch {
-      res.status(401).json({ message: 'Invalid or expired token' });
-      return;
-    }
+  const user = await prisma.user.findUnique({
+    where: { id: decoded.userId },
+    select: { id: true, role: true, isActive: true, isDemoAccount: true },
+  });
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, isActive: true, role: true }
+  if (!user) {
+    res.status(401).json({ message: 'Session invalid: User no longer exists' });
+    return;
+  }
+  if (!user.isActive) {
+    res.status(403).json({ message: 'Account is deactivated. Contact admin.' });
+    return;
+  }
+
+  if (decoded.jti) {
+    const session = await prisma.authSession.findUnique({
+      where: { id: decoded.jti, userId: user.id, expiresAt: { gt: new Date() } },
+      select: { id: true, loginIp: true, demoVerifiedUntil: true },
     });
-    if (!user) {
-      res.status(401).json({ message: 'Session invalid: User no longer exists' });
+    if (!session) {
+      res.status(401).json({ message: 'Session expired or revoked. Please sign in again.' });
       return;
     }
-    if (!user.isActive) {
-      res.status(403).json({ message: 'Account is deactivated. Contact admin.' });
-      return;
-    }
+    req.session = session;
+  }
 
-    req.user = { userId: user.id, role: user.role };
-    next();
-  };
-}
+  req.user = { userId: user.id, role: user.role, isDemoAccount: user.isDemoAccount };
+  next();
+};
 
-export const authenticate = authenticateRequest(false);
-export const authenticateMedia = authenticateRequest(true);
+export const requireCurrentSession = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.session) {
+    res.status(401).json({ message: 'Please sign in again to start a current session.' });
+    return;
+  }
+  next();
+};
 
-export function authorizeRole(allowedRoles: string[]) {
+export const authorizeRole = (allowedRoles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {
       res.status(401).json({ message: 'Authentication required' });
@@ -71,4 +86,4 @@ export function authorizeRole(allowedRoles: string[]) {
     }
     next();
   };
-}
+};

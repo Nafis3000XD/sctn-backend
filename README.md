@@ -1,11 +1,11 @@
-# SCTN backend
+# SCTN 2.O backend
 
-Private Express/Prisma source export from [SCTN](https://github.com/Nafis3000XD/sctn-web). Read [AGENTS.md](AGENTS.md) and the [endpoint inventory](.agent/ENDPOINTS.md).
+This branch contains the tested local demo. See the [matching frontend branch](https://github.com/Nafis3000XD/sctn-frontend/tree/sctn-2.0-vm-demo-2026-12-08).
 
-Use Node.js 24 and PostgreSQL. Copy `.env.example` to `.env` only when needed and set local configuration there. Run `npm ci`, `npm run build`, `npm run db:deploy`, and `npm run admin:bootstrap`. Use `npm run dev` for hot reload or `npm start` to serve the compiled app. The API defaults to port 3000. For the SPA in production mode, build the [frontend](https://github.com/Nafis3000XD/sctn-frontend) in a sibling directory named `frontend`.
+Copy .env.example to .env, run npm ci, run npx prisma migrate deploy, then npm run dev. See [ASSISTANT.md](ASSISTANT.md) for the optional local model.
 
-Run `npm test` for backend checks. See the [integration runbook](https://github.com/Nafis3000XD/sctn-web/blob/main/.agent/RUNBOOK.md) for Render operations.
+Run npm test for this component. Use Node.js 22 or later.
 
-## Deployment
+## Deploy both components on a VM
 
-See [Docker VM and Vercel setup](.agent/DEPLOYMENT.md).
+Clone the two matching branches into sibling directories named backend and frontend. Copy backend/deploy/compose.yaml and backend/deploy/.env.vm.example into their parent directory. Run the commands in [the VM guide](deploy/DEPLOY_VM.md) from that parent directory.

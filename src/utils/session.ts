@@ -1,0 +1,21 @@
+import jwt from 'jsonwebtoken';
+import prisma from '../db';
+import { getJwtSecret } from '../middlewares/authMiddleware';
+
+export async function issueSession(user: { id: string; role: string }, loginIp?: string) {
+  const secret = getJwtSecret();
+  const now = new Date();
+  const session = await prisma.$transaction(async db => {
+    await db.authSession.deleteMany({ where: { expiresAt: { lte: now } } });
+    return db.authSession.create({
+      data: { userId: user.id, loginIp, expiresAt: new Date(now.getTime() + 86_400_000) },
+      select: { id: true },
+    });
+  });
+
+  return jwt.sign({ userId: user.id, role: user.role }, secret, {
+    jwtid: session.id,
+    expiresIn: '24h',
+    algorithm: 'HS256',
+  });
+}

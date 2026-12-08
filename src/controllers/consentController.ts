@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../db';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { checkAndExpireRequests } from '../utils/consentHelper';
@@ -19,14 +20,19 @@ export const getConsentRequests = async (req: AuthRequest, res: Response): Promi
     });
 
     res.json(requests);
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      res.status(409).json({ message: 'The consent request changed. Refresh and try again.' });
+      return;
+    }
+    console.error('Consent endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
 
 export const respondToConsent = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const userId = req.user?.userId;
+    const userId = req.user!.userId;
     const { requestId, status, durationMinutes } = req.body;
 
     if (!['Approved', 'Rejected'].includes(status)) {
@@ -51,26 +57,31 @@ export const respondToConsent = async (req: AuthRequest, res: Response): Promise
       expiryTime = new Date(Date.now() + durationMinutes * 60000);
     }
 
-    const updatedRequest = await prisma.consentRequest.update({
-      where: { id: requestId },
-      data: {
-        status,
-        expiryTime,
-        approvedAt: status === 'Approved' ? new Date() : null
-      }
-    });
-
-    // Audit consent response
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: `CONSENT_RESPONSE_${status.toUpperCase()}`,
-        entity: 'ConsentRequest'
-      }
-    });
+    const [updatedRequest] = await prisma.$transaction([
+      prisma.consentRequest.update({
+        where: { id: requestId, targetId: userId, status: 'Pending' },
+        data: {
+          status,
+          expiryTime,
+          approvedAt: status === 'Approved' ? new Date() : null
+        }
+      }),
+      prisma.auditLog.create({
+        data: {
+          userId,
+          action: `CONSENT_RESPONSE_${status.toUpperCase()}`,
+          entity: 'ConsentRequest'
+        }
+      })
+    ]);
 
     res.json({ message: `Consent ${status}`, consentRequest: updatedRequest });
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      res.status(409).json({ message: 'The consent request changed. Refresh and try again.' });
+      return;
+    }
+    console.error('Consent endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -81,7 +92,7 @@ export const getPermissionHistory = async (req: AuthRequest, res: Response): Pro
     const userId = req.user?.userId;
 
     const history = await prisma.consentRequest.findMany({
-      where: {
+      where: { 
         targetId: userId,
         status: { in: ['Approved', 'Rejected', 'Expired'] }
       },
@@ -94,17 +105,22 @@ export const getPermissionHistory = async (req: AuthRequest, res: Response): Pro
     });
 
     res.json(history);
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      res.status(409).json({ message: 'The consent request changed. Refresh and try again.' });
+      return;
+    }
+    console.error('Consent endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
 
 export const revokeConsent = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const userId = req.user?.userId;
+    const userId = req.user!.userId;
     const { requestId } = req.body;
 
-    if (!requestId) {
+    if (typeof requestId !== 'string' || !requestId.trim()) {
       res.status(400).json({ message: 'requestId is required' });
       return;
     }
@@ -121,25 +137,30 @@ export const revokeConsent = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    const updatedRequest = await prisma.consentRequest.update({
-      where: { id: requestId },
-      data: {
-        status: 'Expired',
-        expiryTime: new Date()
-      }
-    });
-
-    // Audit consent response
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'CONSENT_REVOKED',
-        entity: 'ConsentRequest'
-      }
-    });
+    const [updatedRequest] = await prisma.$transaction([
+      prisma.consentRequest.update({
+        where: { id: requestId, targetId: userId, status: 'Approved' },
+        data: {
+          status: 'Expired',
+          expiryTime: new Date()
+        }
+      }),
+      prisma.auditLog.create({
+        data: {
+          userId,
+          action: 'CONSENT_REVOKED',
+          entity: 'ConsentRequest'
+        }
+      })
+    ]);
 
     res.json({ message: 'Access removed successfully', consentRequest: updatedRequest });
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      res.status(409).json({ message: 'The consent request changed. Refresh and try again.' });
+      return;
+    }
+    console.error('Consent endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };

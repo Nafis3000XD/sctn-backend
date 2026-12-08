@@ -1,7 +1,4 @@
-import rateLimit from 'express-rate-limit';
-import type { AuthRequest } from '../middlewares/authMiddleware';
-import { validateBody } from '../middlewares/validate';
-import { listCorrections, verifyCorrection, verifyCorrectionSchema, submitCorrection, submitCorrectionSchema } from '../controllers/changeRequestController';
+import { citizenCorrectionRoutes } from './correctionRoutes';
 import { Router } from 'express';
 import { authenticate, authorizeRole } from '../middlewares/authMiddleware';
 import {
@@ -18,17 +15,13 @@ const router = Router();
 router.use(authenticate);
 router.use(authorizeRole(['Citizen']));
 
+router.use('/correction-requests', citizenCorrectionRoutes);
+
 router.get('/profile', getProfile);
 router.get('/alerts', getAlerts);
-router.get('/change-requests', listCorrections(false));
-router.post('/change-requests/verify', rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 5,
-  keyGenerator: req => (req as AuthRequest).user!.userId,
-  skipSuccessfulRequests: true,
-  message: { message: 'Too many verification attempts. Try again in 10 minutes.' }
-}), validateBody(verifyCorrectionSchema), verifyCorrection);
-router.post('/change-requests', validateBody(submitCorrectionSchema), submitCorrection);
+router.post(['/basic', '/identity', '/education', '/financial', '/medical', '/crime'], (_req, res) => {
+  res.status(409).json({ message: 'Citizen records are read-only. Use the SCTN Assistant to request a correction.' });
+});
 router.get('/support-messages', getSupportMessages);
 router.post('/support-messages', sendSupportMessage);
 

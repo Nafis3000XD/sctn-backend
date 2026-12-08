@@ -1,6 +1,6 @@
-import { correctionLabel } from './changeRequestController';
 import { Response } from 'express';
 import prisma from '../db';
+import { correctionFields, fieldSchema } from '../services/correctionPolicy';
 import { AuthRequest } from '../middlewares/authMiddleware';
 
 export const getProfile = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -48,7 +48,8 @@ export const getProfile = async (req: AuthRequest, res: Response): Promise<void>
     }
 
     res.json(profile);
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -64,7 +65,7 @@ export const getAlerts = async (req: AuthRequest, res: Response): Promise<void> 
 
     const alerts = [];
 
-    const [pendingConsents, fraudAlerts, docs, reviewedChanges] = await Promise.all([
+    const [pendingConsents, fraudAlerts, docs, corrections] = await Promise.all([
       prisma.consentRequest.findMany({
         where: { targetId: userId, status: 'Pending' },
         include: { requester: { select: { role: true, email: true } } }
@@ -75,11 +76,12 @@ export const getAlerts = async (req: AuthRequest, res: Response): Promise<void> 
           involvedUserIds: { contains: profile.id }
         }
       }),
-      prisma.document.findMany({ where: { citizenProfileId: profile.id } }),
-      prisma.profileChangeRequest.findMany({
-        where: { citizenId: userId, status: { in: ['APPROVED', 'REJECTED'] } },
-        orderBy: { reviewedAt: 'desc' }, take: 25,
-        select: { id: true, category: true, status: true, reviewedAt: true }
+      prisma.document.findMany({ where: { citizenProfileId: profile.id }, select: { type: true } }),
+      prisma.correctionRequest.findMany({
+        where: { citizenProfileId: profile.id, reviewedAt: { not: null } },
+        select: { id: true, field: true, status: true, reviewedAt: true },
+        orderBy: { reviewedAt: 'desc' },
+        take: 20,
       })
     ]);
 
@@ -102,7 +104,7 @@ export const getAlerts = async (req: AuthRequest, res: Response): Promise<void> 
         id: `fraud-${f.id}`,
         type: 'Fraud',
         title: `Duplicate ${f.duplicateType} Detected`,
-        description: `A duplicate ${f.duplicateType} (${f.duplicateValue}) has been linked to another account! Under security review.`,
+        description: `A duplicate ${f.duplicateType} has been linked to another account! Under security review.`,
         createdAt: f.createdAt,
         severity: 'danger',
         link: '/citizen/profile'
@@ -136,12 +138,17 @@ export const getAlerts = async (req: AuthRequest, res: Response): Promise<void> 
       });
     }
 
-    for (const request of reviewedChanges) {
+    for (const correction of corrections) {
+      const field = fieldSchema.parse(correction.field);
+      const approved = correction.status === 'APPROVED';
       alerts.push({
-        id: 'change-review-' + request.id, type: 'Profile',
-        title: request.status === 'APPROVED' ? 'Profile change approved' : 'Profile change declined',
-        description: correctionLabel(request.category) + ' · View the decision in Change Requests.',
-        createdAt: request.reviewedAt ?? new Date(0), severity: 'info', link: '/citizen/changes'
+        id: `correction-${correction.id}`,
+        type: 'Correction',
+        title: approved ? 'Correction approved' : 'Correction rejected',
+        description: `An administrator reviewed your ${correctionFields[field].label.toLowerCase()} correction. Open the request to see the decision.`,
+        createdAt: correction.reviewedAt!,
+        severity: approved ? 'info' : 'warning',
+        link: `/citizen/corrections?request=${correction.id}`,
       });
     }
 
@@ -149,7 +156,8 @@ export const getAlerts = async (req: AuthRequest, res: Response): Promise<void> 
     alerts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     res.json(alerts);
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -172,7 +180,8 @@ export const getSupportMessages = async (req: AuthRequest, res: Response): Promi
     });
     res.setHeader('x-support-status', user?.supportStatus || 'Open');
     res.json(messages);
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -214,7 +223,8 @@ export const sendSupportMessage = async (req: AuthRequest, res: Response): Promi
     });
 
     res.status(201).json(newMessage);
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -245,7 +255,8 @@ export const getFineLogsForCitizen = async (req: AuthRequest, res: Response): Pr
     }
 
     res.json({ fineLogs: crimeInfo.fineLogs });
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -276,7 +287,8 @@ export const getCrimeLogsForCitizen = async (req: AuthRequest, res: Response): P
     }
 
     res.json({ crimeLogs: crimeInfo.crimeLogs });
-  } catch (error: any) {
+  } catch (error) {
+    console.error('Citizen endpoint failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ message: 'Server error' });
   }
 };

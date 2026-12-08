@@ -1,17 +1,11 @@
 import { Response } from 'express';
 import prisma from '../db';
 import bcrypt from 'bcrypt';
-import { z } from 'zod';
-import { accountPassword } from '../validation/schemas';
 import { checkAndExpireRequests } from '../utils/consentHelper';
 import { generateCitizenId } from '../utils/generateCitizenId';
 import { AuthRequest } from '../middlewares/authMiddleware';
 
-export const createUserSchema = z.object({
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
-  password: accountPassword,
-  role: z.enum(['Citizen', 'Admin', 'JobInterviewer', 'BankLoanOfficer', 'UniversityAuthority', 'Doctor', 'IntelligenceDepartment'])
-});
+const VALID_ROLES = ['Citizen', 'Admin', 'JobInterviewer', 'BankLoanOfficer', 'UniversityAuthority', 'Doctor', 'IntelligenceDepartment'];
 
 export const getDashboardStats = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -30,7 +24,7 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
       fraudCases
     });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -101,7 +95,7 @@ export const getFraudAlerts = async (req: AuthRequest, res: Response): Promise<v
 
     res.json(populatedAlerts);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -133,7 +127,7 @@ export const resolveFraudAlert = async (req: AuthRequest, res: Response): Promis
 
     res.json({ message: 'Fraud alert resolved', alert });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -171,7 +165,7 @@ export const toggleUserStatus = async (req: AuthRequest, res: Response): Promise
 
     res.json({ message: `User status updated successfully`, user });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -192,7 +186,7 @@ export const getUsers = async (req: AuthRequest, res: Response): Promise<void> =
     });
     res.json(users);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -200,7 +194,16 @@ export const createUser = async (req: AuthRequest, res: Response): Promise<void>
   try {
     const { email, password, role } = req.body;
 
-    const normalizedEmail = email;
+    if (!email || !password) {
+      res.status(400).json({ message: 'Email and password are required' });
+      return;
+    }
+    if (!VALID_ROLES.includes(role)) {
+      res.status(400).json({ message: `Role must be one of: ${VALID_ROLES.join(', ')}` });
+      return;
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
@@ -246,7 +249,7 @@ export const createUser = async (req: AuthRequest, res: Response): Promise<void>
 
     res.status(201).json({ message: 'User created successfully', user: { id: newUser.id, email: newUser.email, role: newUser.role } });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -265,7 +268,7 @@ export const getAuditLogs = async (req: AuthRequest, res: Response): Promise<voi
     });
     res.json(logs);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -275,8 +278,8 @@ export const getConsentRequests = async (req: AuthRequest, res: Response): Promi
     const requests = await prisma.consentRequest.findMany({
       include: {
         requester: { select: { email: true, role: true } },
-        target: {
-          select: {
+        target: { 
+          select: { 
             email: true,
             citizenProfile: { select: { citizenId: true, fullName: true } }
           }
@@ -286,7 +289,7 @@ export const getConsentRequests = async (req: AuthRequest, res: Response): Promi
     });
     res.json(requests);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -327,7 +330,7 @@ export const getSupportThreads = async (req: AuthRequest, res: Response): Promis
 
     res.json(threads);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -345,7 +348,7 @@ export const getSupportThreadMessages = async (req: AuthRequest, res: Response):
     });
     res.json(messages);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -383,7 +386,7 @@ export const replySupportThread = async (req: AuthRequest, res: Response): Promi
 
     res.status(201).json(newMessage);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -413,6 +416,6 @@ export const updateSupportThreadStatus = async (req: AuthRequest, res: Response)
 
     res.json(updatedUser);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };

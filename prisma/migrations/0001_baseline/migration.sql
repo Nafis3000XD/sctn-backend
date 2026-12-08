@@ -1,28 +1,23 @@
--- CreateEnum
-CREATE TYPE "UploadCategory" AS ENUM ('Profile', 'Document', 'Prescription');
-
 -- CreateTable
 CREATE TABLE "User" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "email" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "role" TEXT NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "profilePicture" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "supportStatus" TEXT NOT NULL DEFAULT 'Open',
-
-    CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "supportStatus" TEXT NOT NULL DEFAULT 'Open'
 );
 
 -- CreateTable
 CREATE TABLE "CitizenProfile" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT NOT NULL,
     "citizenId" TEXT NOT NULL,
     "fullName" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
-    "dob" TIMESTAMP(3) NOT NULL,
+    "dob" DATETIME NOT NULL,
     "gender" TEXT NOT NULL,
     "address" TEXT NOT NULL,
     "emergencyContactName" TEXT NOT NULL,
@@ -34,13 +29,12 @@ CREATE TABLE "CitizenProfile" (
     "nationality" TEXT,
     "maritalStatus" TEXT,
     "religion" TEXT,
-
-    CONSTRAINT "CitizenProfile_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CitizenProfile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "IdentityInfo" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "nid" TEXT,
     "nidNameBangla" TEXT,
@@ -81,17 +75,16 @@ CREATE TABLE "IdentityInfo" (
     "farmerCardType" TEXT,
     "farmerCardStatus" TEXT NOT NULL DEFAULT 'Pending Review',
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "IdentityInfo_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "IdentityInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "EducationInfo" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "sscRoll" TEXT,
     "sscReg" TEXT,
-    "sscGpa" DOUBLE PRECISION,
+    "sscGpa" REAL,
     "sscGroup" TEXT,
     "sscBoard" TEXT,
     "sscPassingYear" INTEGER,
@@ -99,7 +92,7 @@ CREATE TABLE "EducationInfo" (
     "sscStatus" TEXT NOT NULL DEFAULT 'Pending Review',
     "hscRoll" TEXT,
     "hscReg" TEXT,
-    "hscGpa" DOUBLE PRECISION,
+    "hscGpa" REAL,
     "hscGroup" TEXT,
     "hscBoard" TEXT,
     "hscPassingYear" INTEGER,
@@ -109,19 +102,18 @@ CREATE TABLE "EducationInfo" (
     "degree" TEXT,
     "universityDepartment" TEXT,
     "universityStudentId" TEXT,
-    "cgpa" DOUBLE PRECISION,
+    "cgpa" REAL,
     "universitySemester" TEXT,
     "graduationYear" INTEGER,
     "universityEnrollmentYear" INTEGER,
     "universityStatus" TEXT NOT NULL DEFAULT 'Pending Review',
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "EducationInfo_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "EducationInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "FinancialInfo" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "occupation" TEXT,
     "employmentStatus" TEXT,
@@ -129,8 +121,8 @@ CREATE TABLE "FinancialInfo" (
     "workExperience" TEXT,
     "officeAddressEmail" TEXT,
     "occupationStatus" TEXT NOT NULL DEFAULT 'Pending Review',
-    "monthlyIncome" DOUBLE PRECISION,
-    "netTakeHomePay" DOUBLE PRECISION,
+    "monthlyIncome" REAL,
+    "netTakeHomePay" REAL,
     "primaryIncomeSource" TEXT,
     "secondaryIncome" TEXT,
     "preferredPayoutMethod" TEXT,
@@ -145,7 +137,7 @@ CREATE TABLE "FinancialInfo" (
     "lastReturnSubmissionDate" TEXT,
     "taxYearOfLastReturn" TEXT,
     "acknowledgmentReceiptNumber" TEXT,
-    "totalTaxPaid" DOUBLE PRECISION,
+    "totalTaxPaid" REAL,
     "taxClearanceStatusBadge" TEXT NOT NULL DEFAULT 'Pending Review',
     "bankAccountNumber" TEXT,
     "bankNameBranch" TEXT,
@@ -153,62 +145,57 @@ CREATE TABLE "FinancialInfo" (
     "mfsWallet" TEXT,
     "wealthStatus" TEXT NOT NULL DEFAULT 'Pending Review',
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "FinancialInfo_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "FinancialInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "Document" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "type" TEXT NOT NULL,
     "fileUrl" TEXT NOT NULL,
-    "uploadDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "uploadDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "Document_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "Document_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "ConsentRequest" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "requesterId" TEXT NOT NULL,
     "targetId" TEXT NOT NULL,
     "requestedData" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'Pending',
-    "expiryTime" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "approvedAt" TIMESTAMP(3),
-
-    CONSTRAINT "ConsentRequest_pkey" PRIMARY KEY ("id")
+    "expiryTime" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "approvedAt" DATETIME,
+    CONSTRAINT "ConsentRequest_requesterId_fkey" FOREIGN KEY ("requesterId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "ConsentRequest_targetId_fkey" FOREIGN KEY ("targetId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "AuditLog" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT,
     "action" TEXT NOT NULL,
     "entity" TEXT,
-    "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
+    "timestamp" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "FraudAlert" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "duplicateType" TEXT NOT NULL,
     "duplicateValue" TEXT NOT NULL,
     "involvedUserIds" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'Open',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "FraudAlert_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
 CREATE TABLE "MedicalInfo" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "bloodType" TEXT,
     "allergies" TEXT,
@@ -218,13 +205,12 @@ CREATE TABLE "MedicalInfo" (
     "insuranceProvider" TEXT,
     "insurancePolicyNumber" TEXT,
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "MedicalInfo_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "MedicalInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "HospitalVisitLog" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "medicalInfoId" TEXT NOT NULL,
     "visitDate" TEXT NOT NULL,
     "doctorName" TEXT NOT NULL,
@@ -232,14 +218,13 @@ CREATE TABLE "HospitalVisitLog" (
     "prescriptionPic" TEXT,
     "reason" TEXT,
     "prescriptionPdf" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "HospitalVisitLog_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "HospitalVisitLog_medicalInfoId_fkey" FOREIGN KEY ("medicalInfoId") REFERENCES "MedicalInfo" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "CrimeInfo" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenProfileId" TEXT NOT NULL,
     "hasCriminalRecord" BOOLEAN NOT NULL DEFAULT false,
     "pendingCharges" TEXT,
@@ -247,62 +232,48 @@ CREATE TABLE "CrimeInfo" (
     "clearanceCertificateNumber" TEXT,
     "clearanceStatus" TEXT NOT NULL DEFAULT 'Pending Review',
     "status" TEXT NOT NULL DEFAULT 'Pending Review',
-
-    CONSTRAINT "CrimeInfo_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CrimeInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "FineLog" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "crimeInfoId" TEXT NOT NULL,
-    "fineDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "fineDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "fineReason" TEXT NOT NULL,
-    "fineAmount" DOUBLE PRECISION,
+    "fineAmount" REAL,
     "isCleared" BOOLEAN NOT NULL DEFAULT false,
-    "clearanceDate" TIMESTAMP(3),
+    "clearanceDate" DATETIME,
     "clearanceNotes" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "FineLog_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "FineLog_crimeInfoId_fkey" FOREIGN KEY ("crimeInfoId") REFERENCES "CrimeInfo" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "CrimeLog" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "crimeInfoId" TEXT NOT NULL,
     "offense" TEXT NOT NULL,
     "caseNumber" TEXT NOT NULL,
-    "crimeDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "crimeDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "severity" TEXT NOT NULL,
     "status" TEXT NOT NULL,
     "details" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "CrimeLog_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "CrimeLog_crimeInfoId_fkey" FOREIGN KEY ("crimeInfoId") REFERENCES "CrimeInfo" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "SupportMessage" (
-    "id" TEXT NOT NULL,
+    "id" TEXT NOT NULL PRIMARY KEY,
     "citizenId" TEXT NOT NULL,
     "senderId" TEXT NOT NULL,
     "message" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "SupportMessage_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "UploadedFile" (
-    "id" TEXT NOT NULL,
-    "ownerId" TEXT NOT NULL,
-    "category" "UploadCategory" NOT NULL,
-    "mimeType" TEXT NOT NULL,
-    "bytes" BYTEA NOT NULL,
-
-    CONSTRAINT "UploadedFile_pkey" PRIMARY KEY ("id")
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "SupportMessage_citizenId_fkey" FOREIGN KEY ("citizenId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "SupportMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateIndex
@@ -369,9 +340,6 @@ CREATE INDEX "FraudAlert_status_idx" ON "FraudAlert"("status");
 CREATE UNIQUE INDEX "MedicalInfo_citizenProfileId_key" ON "MedicalInfo"("citizenProfileId");
 
 -- CreateIndex
-CREATE INDEX "HospitalVisitLog_medicalInfoId_createdAt_idx" ON "HospitalVisitLog"("medicalInfoId", "createdAt");
-
--- CreateIndex
 CREATE UNIQUE INDEX "CrimeInfo_citizenProfileId_key" ON "CrimeInfo"("citizenProfileId");
 
 -- CreateIndex
@@ -383,53 +351,3 @@ CREATE INDEX "FineLog_isCleared_idx" ON "FineLog"("isCleared");
 -- CreateIndex
 CREATE INDEX "CrimeLog_crimeInfoId_idx" ON "CrimeLog"("crimeInfoId");
 
--- CreateIndex
-CREATE INDEX "UploadedFile_ownerId_idx" ON "UploadedFile"("ownerId");
-
--- AddForeignKey
-ALTER TABLE "CitizenProfile" ADD CONSTRAINT "CitizenProfile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "IdentityInfo" ADD CONSTRAINT "IdentityInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "EducationInfo" ADD CONSTRAINT "EducationInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "FinancialInfo" ADD CONSTRAINT "FinancialInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "Document" ADD CONSTRAINT "Document_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ConsentRequest" ADD CONSTRAINT "ConsentRequest_requesterId_fkey" FOREIGN KEY ("requesterId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ConsentRequest" ADD CONSTRAINT "ConsentRequest_targetId_fkey" FOREIGN KEY ("targetId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "MedicalInfo" ADD CONSTRAINT "MedicalInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "HospitalVisitLog" ADD CONSTRAINT "HospitalVisitLog_medicalInfoId_fkey" FOREIGN KEY ("medicalInfoId") REFERENCES "MedicalInfo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "CrimeInfo" ADD CONSTRAINT "CrimeInfo_citizenProfileId_fkey" FOREIGN KEY ("citizenProfileId") REFERENCES "CitizenProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "FineLog" ADD CONSTRAINT "FineLog_crimeInfoId_fkey" FOREIGN KEY ("crimeInfoId") REFERENCES "CrimeInfo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "CrimeLog" ADD CONSTRAINT "CrimeLog_crimeInfoId_fkey" FOREIGN KEY ("crimeInfoId") REFERENCES "CrimeInfo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "SupportMessage" ADD CONSTRAINT "SupportMessage_citizenId_fkey" FOREIGN KEY ("citizenId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "SupportMessage" ADD CONSTRAINT "SupportMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "UploadedFile" ADD CONSTRAINT "UploadedFile_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

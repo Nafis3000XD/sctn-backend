@@ -6,20 +6,25 @@ WORKDIR /app
 
 FROM base AS build
 COPY package.json package-lock.json ./
+COPY prisma ./prisma
 RUN npm ci --include=dev
-COPY . .
-RUN npm run build && npm prune --omit=dev
+COPY src ./src
+COPY tsconfig.json ./
+RUN npm run build \
+    && sed 's@"file:./dev.db"@env("SCTN_DATABASE_URL")@' prisma/schema.prisma > prisma/schema.vm.prisma \
+    && grep -q 'env("SCTN_DATABASE_URL")' prisma/schema.vm.prisma \
+    && npm prune --omit=dev
 
-FROM base AS runtime
-ENV NODE_ENV=production PORT=3000 SCTN_API_ONLY=1
-COPY --from=build /app/package.json ./
+FROM base
+ENV NODE_ENV=production PORT=3000 SCTN_DATABASE_URL=file:/data/sctn.db
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY docker-entrypoint.sh /usr/local/bin/sctn-entrypoint
+RUN install -d -o node -g node /data /data/uploads \
+    && ln -s /data/uploads /app/uploads \
+    && sed -i 's/\r$//' /usr/local/bin/sctn-entrypoint
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/healthz', { redirect: 'error' }).then(response => { process.exitCode = response.status === 200 ? 0 : 1; }, () => { process.exitCode = 1; });"]
 ENTRYPOINT ["sh", "/usr/local/bin/sctn-entrypoint"]
 CMD ["node", "dist/index.js"]

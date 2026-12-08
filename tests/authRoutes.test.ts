@@ -6,7 +6,10 @@ import bcrypt from 'bcrypt';
 vi.mock('../src/db', () => ({
   default: {
     user: { findUnique: vi.fn() },
-    auditLog: { create: vi.fn().mockResolvedValue({}) }
+    auditLog: { create: vi.fn().mockResolvedValue({}) },
+    $transaction: (fn: (db: unknown) => unknown) => fn({ authSession: {
+      deleteMany: vi.fn(), create: vi.fn().mockResolvedValue({ id: 'session-id' }),
+    } }),
   }
 }));
 

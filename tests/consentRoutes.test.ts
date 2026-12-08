@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import jwt from 'jsonwebtoken';
+import { Prisma } from '@prisma/client';
 
 vi.mock('../src/db', () => ({
   default: {
+    $transaction: vi.fn((operations: Promise<unknown>[]) => Promise.all(operations)),
     user: { findUnique: vi.fn() },
     consentRequest: { findUnique: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn().mockResolvedValue({}) }
@@ -46,12 +48,24 @@ describe('POST /api/consent/revoke', () => {
     expect(res.status).toBe(200);
     expect(res.body.message).toContain('Access removed successfully');
     expect(consentRequestUpdate).toHaveBeenCalledWith({
-      where: { id: 'r1' },
+      where: { id: 'r1', targetId: 'u1', status: 'Approved' },
       data: {
         status: 'Expired',
         expiryTime: expect.any(Date)
       }
     });
+  });
+
+  it('returns a conflict if the consent changes before the transaction updates it', async () => {
+    userFindUnique.mockResolvedValue({ id: 'u1', isActive: true, role: 'Citizen' });
+    consentRequestFindUnique.mockResolvedValue({ id: 'r1', targetId: 'u1', status: 'Approved' });
+    consentRequestUpdate.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Changed', {
+      code: 'P2025', clientVersion: '5.22.0'
+    }));
+
+    await request(app).post('/api/consent/revoke')
+      .set('Authorization', 'Bearer ' + token({ userId: 'u1', role: 'Citizen' }))
+      .send({ requestId: 'r1' }).expect(409);
   });
 
   it('returns 400 if target request is not currently Approved', async () => {

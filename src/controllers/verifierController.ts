@@ -1,20 +1,55 @@
 import { Response } from 'express';
 import prisma from '../db';
-import { removeUploads, saveUpload } from '../utils/upload';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import { checkAndExpireRequests } from '../utils/consentHelper';
-import { consentAllowsRule, getActiveConsentScopes, hasMedicalVisitConsent, normalizeList } from '../utils/consentScopes';
-
-const requestCategories: Record<string, readonly string[]> = {
-  Admin: ['basic', 'identity', 'education', 'financial', 'medical', 'crime'],
-  JobInterviewer: ['basic', 'identity', 'education', 'crime'],
-  UniversityAuthority: ['basic', 'identity', 'education', 'crime'],
-  BankLoanOfficer: ['basic', 'identity', 'financial', 'medical', 'crime'],
-  Doctor: ['basic', 'medical'],
-  IntelligenceDepartment: ['basic', 'identity', 'crime']
-};
+import { allowsMedicalVisits, checkAndExpireRequests, hasMedicalVisitConsent } from '../utils/consentHelper';
 
 const allowedRoles = new Set(['JobInterviewer', 'BankLoanOfficer', 'UniversityAuthority', 'Admin', 'Doctor', 'IntelligenceDepartment']);
+const ruleScopes: Record<string, string[]> = {
+  age: ['age', 'basic', 'identity', 'identity info', 'profile'],
+  income: ['income', 'financial', 'financial info'],
+  net_take_home_pay: ['income', 'financial', 'financial info', 'take home pay'],
+  total_tax_paid: ['tax', 'tax clearance', 'financial', 'financial info'],
+  employment_status: ['employment', 'financial', 'financial info'],
+  tin: ['tax', 'tin', 'financial', 'financial info'],
+  primary_income_source: ['income', 'financial', 'financial info'],
+  tax_clearance: ['tax', 'tax clearance', 'financial', 'financial info'],
+  ssc_gpa: ['education', 'education info', 'academic', 'academic records', 'ssc'],
+  cgpa: ['education', 'education info', 'academic', 'academic records', 'university', 'cgpa'],
+  blood_type: ['medical', 'medical info', 'health', 'blood type'],
+  allergies: ['medical', 'medical info', 'health', 'allergies'],
+  chronic_conditions: ['medical', 'medical info', 'health', 'chronic conditions'],
+  medical_history: ['medical', 'medical info', 'health', 'medical history'],
+  immunization_status: ['medical', 'medical info', 'health', 'immunization status'],
+  insurance_provider: ['medical', 'medical info', 'health', 'insurance provider'],
+  insurance_policy_number: ['medical', 'medical info', 'health', 'insurance policy number'],
+  has_criminal_record: ['crime', 'crime info', 'criminal record', 'background check']
+};
+
+const normalizeList = (values: unknown): string[] => {
+  if (!Array.isArray(values)) return [];
+  return values
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+};
+
+export const consentAllowsRule = (requestedData: string, field: string): boolean => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(requestedData);
+  } catch {
+    parsed = requestedData.split(',');
+  }
+
+  const requested = normalizeList(parsed);
+  if (requested.some((item) => item === 'all' || item === 'full profile')) return true;
+
+  const acceptedScopes = ruleScopes[field] || [field.toLowerCase()];
+  return requested.some((item) =>
+    acceptedScopes.some((scope) => item === scope || item.includes(scope) || scope.includes(item))
+  );
+};
+
 export const requestAccess = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const requesterId = req.user?.userId;
@@ -37,9 +72,40 @@ export const requestAccess = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    if (requestedCategories.some((category) => !requestCategories[role].includes(category.replace(/ info$/, '')))) {
-      res.status(403).json({ message: 'Your role cannot request one or more of these data categories.' });
-      return;
+    // Enforce role-based access boundaries on requested data categories
+    if (role === 'JobInterviewer' || role === 'UniversityAuthority') {
+      const hasFinancial = requestedCategories.some((cat) => cat.includes('financial') || cat.includes('income') || cat.includes('tax'));
+      if (hasFinancial) {
+        res.status(403).json({ message: 'Access denied: your role is not permitted to request financial records.' });
+        return;
+      }
+    } else if (role === 'BankLoanOfficer') {
+      const hasEducation = requestedCategories.some((cat) => cat.includes('education') || cat.includes('academic') || cat.includes('gpa'));
+      if (hasEducation) {
+        res.status(403).json({ message: 'Access denied: your role is not permitted to request academic records.' });
+        return;
+      }
+    } else if (role === 'Doctor') {
+      const hasForbidden = requestedCategories.some((cat) => 
+        cat.includes('financial') || cat.includes('income') || cat.includes('tax') ||
+        cat.includes('education') || cat.includes('academic') || cat.includes('gpa') ||
+        cat.includes('identity') || cat.includes('nid') || cat.includes('passport') ||
+        cat.includes('crime') || cat.includes('criminal')
+      );
+      if (hasForbidden) {
+        res.status(403).json({ message: 'Access denied: Doctors are only permitted to request basic and medical records.' });
+        return;
+      }
+    } else if (role === 'IntelligenceDepartment') {
+      const hasForbidden = requestedCategories.some((cat) =>
+        cat.includes('financial') || cat.includes('income') || cat.includes('tax') ||
+        cat.includes('education') || cat.includes('academic') || cat.includes('gpa') ||
+        cat.includes('medical') || cat.includes('health')
+      );
+      if (hasForbidden) {
+        res.status(403).json({ message: 'Access denied: Intelligence Department is only permitted to request basic, identity, and criminal records.' });
+        return;
+      }
     }
 
     const targetUser = await prisma.user.findFirst({
@@ -71,7 +137,7 @@ export const requestAccess = async (req: AuthRequest, res: Response): Promise<vo
 
     res.status(201).json({ message: 'Consent request sent', consentRequest });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -80,8 +146,7 @@ export const evaluatePolicy = async (req: AuthRequest, res: Response): Promise<v
     const requesterId = req.user?.userId;
     const { citizenId, rules } = req.body; // rules: [{ field: 'age', operator: '>=', value: 18 }]
 
-    if (!requesterId || typeof citizenId !== 'string' || !Array.isArray(rules) || rules.length === 0 || rules.length > 50
-      || rules.some((rule) => !rule || typeof rule.field !== 'string' || typeof rule.operator !== 'string')) {
+    if (!citizenId || !Array.isArray(rules) || rules.length === 0) {
       res.status(400).json({ message: 'Citizen ID and at least one rule are required.' });
       return;
     }
@@ -94,7 +159,7 @@ export const evaluatePolicy = async (req: AuthRequest, res: Response): Promise<v
 
     // Enforce role-based privacy boundary checks on rule evaluation
     if (role === 'JobInterviewer' || role === 'UniversityAuthority') {
-      const hasFinancial = rules.some((r: any) =>
+      const hasFinancial = rules.some((r: any) => 
         r.field === 'income' || r.field === 'tax_clearance' ||
         r.field === 'net_take_home_pay' || r.field === 'total_tax_paid' ||
         r.field === 'employment_status' || r.field === 'tin' || r.field === 'primary_income_source'
@@ -110,11 +175,11 @@ export const evaluatePolicy = async (req: AuthRequest, res: Response): Promise<v
         return;
       }
     } else if (role === 'Doctor') {
-      const hasForbidden = rules.some((r: any) =>
-        r.field === 'income' || r.field === 'tax_clearance' ||
-        r.field === 'net_take_home_pay' || r.field === 'total_tax_paid' ||
+      const hasForbidden = rules.some((r: any) => 
+        r.field === 'income' || r.field === 'tax_clearance' || 
+        r.field === 'net_take_home_pay' || r.field === 'total_tax_paid' || 
         r.field === 'employment_status' || r.field === 'tin' || r.field === 'primary_income_source' ||
-        r.field === 'ssc_gpa' || r.field === 'cgpa' ||
+        r.field === 'ssc_gpa' || r.field === 'cgpa' || 
         r.field === 'has_criminal_record'
       );
       if (hasForbidden) {
@@ -144,14 +209,25 @@ export const evaluatePolicy = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    const scopes = await getActiveConsentScopes(requesterId, targetUser.id);
+    // expiryTime null means the consent was approved without a duration (never expires)
+    const activeConsent = await prisma.consentRequest.findFirst({
+      where: {
+        requesterId,
+        targetId: targetUser.id,
+        status: 'Approved',
+        OR: [
+          { expiryTime: null },
+          { expiryTime: { gt: new Date() } }
+        ]
+      }
+    });
 
-    if (scopes.length === 0) {
+    if (!activeConsent) {
       res.status(403).json({ message: 'No active consent found or consent expired' });
       return;
     }
 
-    const unauthorizedRule = rules.find((rule: any) => !scopes.some((scope) => consentAllowsRule(scope, rule.field)));
+    const unauthorizedRule = rules.find((rule: any) => !consentAllowsRule(activeConsent.requestedData, rule.field));
     if (unauthorizedRule) {
       res.status(403).json({
         message: `Approved consent does not include permission to evaluate ${unauthorizedRule.field}.`
@@ -243,7 +319,7 @@ export const evaluatePolicy = async (req: AuthRequest, res: Response): Promise<v
 
     res.json({ results });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -274,9 +350,14 @@ export const getVerifierConsents = async (req: AuthRequest, res: Response): Prom
       orderBy: { createdAt: 'desc' }
     });
 
-    res.json(consents);
+    const now = new Date();
+    res.json(consents.map(consent => ({
+      ...consent,
+      medicalVisitAccess: req.user?.role === 'Doctor' && consent.status === 'Approved'
+        && (!consent.expiryTime || consent.expiryTime > now) && allowsMedicalVisits(consent.requestedData),
+    })));
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -304,8 +385,8 @@ export const getMedicalVisitLogsByDoctor = async (req: AuthRequest, res: Respons
       return;
     }
 
-    if (role !== 'Admin' && !await hasMedicalVisitConsent(requesterId, targetUser.id)) {
-      res.status(403).json({ message: 'An active medical consent is required for this patient.' });
+    if (role === 'Doctor' && !await hasMedicalVisitConsent(requesterId, targetUser.id)) {
+      res.status(403).json({ message: 'Access denied: Active medical-history consent is required.' });
       return;
     }
 
@@ -322,7 +403,7 @@ export const getMedicalVisitLogsByDoctor = async (req: AuthRequest, res: Respons
 
     res.json(medicalInfo?.visitLogs || []);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -354,38 +435,60 @@ export const addMedicalVisitLogByDoctor = async (req: AuthRequest, res: Response
       return;
     }
 
-    if (role !== 'Admin' && !await hasMedicalVisitConsent(requesterId, targetUser.id)) {
-      res.status(403).json({ message: 'An active medical consent is required for this patient.' });
+    if (role === 'Doctor' && !await hasMedicalVisitConsent(requesterId, targetUser.id)) {
+      res.status(403).json({ message: 'Access denied: Active medical-history consent is required.' });
       return;
     }
 
-    const profileId = targetUser.citizenProfile.id as string;
-    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-    const image = files?.prescription?.[0];
-    const pdf = files?.prescriptionPdf?.[0];
+    let medicalInfo = await prisma.medicalInfo.findUnique({
+      where: { citizenProfileId: targetUser.citizenProfile.id }
+    });
 
-    const visitLog = await prisma.$transaction(async (tx) => {
-      const medicalInfo = await tx.medicalInfo.upsert({
-        where: { citizenProfileId: profileId },
-        create: { citizenProfileId: profileId },
-        update: {},
-        select: { id: true }
+    if (!medicalInfo) {
+      medicalInfo = await prisma.medicalInfo.create({
+        data: {
+          citizenProfileId: targetUser.citizenProfile.id,
+          status: 'Pending Review'
+        }
       });
-      const prescriptionPic = image ? await saveUpload(tx, image, targetUser.id, 'Prescription') : null;
-      const prescriptionPdf = pdf ? await saveUpload(tx, pdf, targetUser.id, 'Prescription') : null;
-      const record = await tx.hospitalVisitLog.create({
-        data: { medicalInfoId: medicalInfo.id, doctorName, hospitalName, visitDate, prescriptionPic,
-          reason: reason?.trim() || null, prescriptionPdf }
-      });
-      await tx.auditLog.create({
-        data: { userId: requesterId, action: 'ADD_MEDICAL_VISIT_LOG_BY_DOCTOR', entity: 'HospitalVisitLog' }
-      });
-      return record;
+    }
+
+    let prescriptionPic: string | null = null;
+    let prescriptionPdf: string | null = null;
+
+    const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
+    if (files) {
+      if (files['prescription'] && files['prescription'][0]) {
+        prescriptionPic = `/uploads/${files['prescription'][0].filename}`;
+      }
+      if (files['prescriptionPdf'] && files['prescriptionPdf'][0]) {
+        prescriptionPdf = `/uploads/${files['prescriptionPdf'][0].filename}`;
+      }
+    }
+
+    const visitLog = await prisma.hospitalVisitLog.create({
+      data: {
+        medicalInfoId: medicalInfo.id,
+        doctorName,
+        hospitalName,
+        visitDate,
+        prescriptionPic,
+        reason: reason && reason.trim() !== '' ? reason.trim() : null,
+        prescriptionPdf
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: requesterId,
+        action: 'ADD_MEDICAL_VISIT_LOG_BY_DOCTOR',
+        entity: 'HospitalVisitLog'
+      }
     });
 
     res.status(201).json({ message: 'Visit log added successfully', visitLog });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -415,17 +518,21 @@ export const deleteMedicalVisitLogByDoctor = async (req: AuthRequest, res: Respo
       return;
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.hospitalVisitLog.delete({ where: { id } });
-      await removeUploads(tx, [visitLog.prescriptionPic, visitLog.prescriptionPdf]);
-      await tx.auditLog.create({
-        data: { userId: requesterId, action: 'DELETE_MEDICAL_VISIT_LOG_BY_DOCTOR', entity: 'HospitalVisitLog' }
-      });
+    await prisma.hospitalVisitLog.delete({
+      where: { id }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: requesterId,
+        action: 'DELETE_MEDICAL_VISIT_LOG_BY_DOCTOR',
+        entity: 'HospitalVisitLog'
+      }
     });
 
     res.json({ message: 'Visit log deleted successfully' });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -470,7 +577,7 @@ export const getFineLogsByIntelligence = async (req: AuthRequest, res: Response)
 
     res.json(crimeInfo?.fineLogs || []);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -531,7 +638,7 @@ export const addFineLogByIntelligence = async (req: AuthRequest, res: Response):
 
     res.status(201).json({ message: 'Fine log added successfully', fineLog });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -582,7 +689,7 @@ export const updateFineStatusByIntelligence = async (req: AuthRequest, res: Resp
 
     res.json({ message: 'Fine status updated successfully', fineLog: updatedFineLog });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -626,7 +733,7 @@ export const deleteFineLogByIntelligence = async (req: AuthRequest, res: Respons
 
     res.json({ message: 'Fine log deleted successfully' });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -668,7 +775,7 @@ export const getCrimeLogsByIntelligence = async (req: AuthRequest, res: Response
 
     res.json(crimeInfo?.crimeLogs || []);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -731,7 +838,7 @@ export const addCrimeLogByIntelligence = async (req: AuthRequest, res: Response)
 
     res.status(201).json({ message: 'Crime log added successfully', crimeLog });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -785,7 +892,7 @@ export const updateCrimeLogByIntelligence = async (req: AuthRequest, res: Respon
 
     res.json({ message: 'Crime log updated successfully', crimeLog: updatedCrimeLog });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -829,7 +936,7 @@ export const deleteCrimeLogByIntelligence = async (req: AuthRequest, res: Respon
 
     res.json({ message: 'Crime log deleted successfully' });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -893,7 +1000,7 @@ export const getFullCitizenProfileForAdminOrIntelligence = async (req: AuthReque
 
     res.json(profile);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -919,7 +1026,7 @@ export const getCitizenSummaryForAuthority = async (req: AuthRequest, res: Respo
 
     res.json(profile);
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -974,6 +1081,9 @@ export const medicalEmergencyAccess = async (req: AuthRequest, res: Response): P
       emergencyContactRelationship: profile.emergencyContactRelationship
     });
   } catch (error: any) {
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+
+
