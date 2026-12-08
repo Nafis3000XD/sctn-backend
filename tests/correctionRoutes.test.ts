@@ -182,11 +182,17 @@ describe('corrections on migrated SQLite', () => {
   }, 15_000);
 
   it('approves once, applies the official change atomically, and records actor and IP signal', async () => {
+    const summary = adminApi + '/summary';
+    await request(app).get(summary).set('Authorization', auth(citizen)).expect(403);
+    const { body: before } = await request(app).get(summary).set('Authorization', auth(admin)).expect(200);
     await db.authSession.update({
       where: { id: (jwt.decode(citizen) as jwt.JwtPayload).jti },
       data: { loginIp: '192.0.2.10' },
     });
     const { body: item } = await submit(citizen, draft('Updated Father', 'fathersName'));
+    const { body: pending } = await request(app).get(summary).set('Authorization', auth(admin)).expect(200);
+    expect(pending.pendingCount).toBe(before.pendingCount + 1);
+    expect(pending.recent).toContainEqual({ id: item.id, createdAt: item.createdAt });
     expect(item.originalValue).toBe('Father Example');
     expect((await db.citizenProfile.findUnique({ where: { id: profileId } }))?.fathersName).toBe('Father Example');
 
@@ -198,6 +204,7 @@ describe('corrections on migrated SQLite', () => {
     await review(item.id, 'APPROVED', undefined, citizen).expect(403);
     const results = await Promise.all([review(item.id, 'APPROVED'), review(item.id, 'APPROVED')]);
     expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+    await request(app).get(summary).set('Authorization', auth(admin)).expect(200, before);
     const approved = await request(app).get(`${api}/${item.id}`).set('Authorization', auth(citizen)).expect(200);
     expect(approved.body.status).toBe('APPROVED');
     expect((await db.citizenProfile.findUnique({ where: { id: profileId } }))?.fathersName).toBe('Updated Father');

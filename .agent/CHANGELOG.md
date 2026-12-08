@@ -24,3 +24,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Route general chat to Groq Qwen 3.8 27B. Load the API key from the backend environment and remove the model container from the VM setup.
 - Verified 89 tests, both builds, frontend lint, and a production request with a mocked Groq response. A live request needs an API key.
+
+## 2026-12-08 Performance and cleanup
+
+- Summarize pending corrections for the admin dashboard and notification bell. Give Groq sufficient output space and retry truncated answers within the request deadline. Remove redundant seed scripts and name the chat service for its Groq provider.
+- Verified 92 local tests, type checks, lint, frontend build, and local browser flows. Live Groq was checked locally. A separate production-mode Caddy smoke test used a temporary SQLite database and a mocked Groq response. This branch is the paired GitHub source release.

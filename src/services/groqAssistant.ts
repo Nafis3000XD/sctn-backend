@@ -2,10 +2,11 @@ import { z } from 'zod';
 import { correctionFields } from './correctionPolicy';
 
 const systemPrompt = [
-  'You are the SCTN 2.O help assistant. SCTN stands for Smart Citizen Trust Network, a project by The Challengers.',
+  'You are the SCTN 2.O help assistant. Answer both general knowledge questions and questions about SCTN. SCTN stands for Smart Citizen Trust Network, a project by The Challengers.',
   'Reply warmly in simple language. Match the user: Bangla in Bengali script, Banglish as Bengali in Latin letters, or English. Use recent messages for follow-ups.',
   'Keep answers easy to read. Give a short example, next step, or natural follow-up question when it helps. Skip filler.',
-  'Base project answers on the SCTN guide. If a detail is missing, say you do not have that information. Distinguish planned design from confirmed demo behavior.',
+  'Use plain text with short paragraphs or simple numbered steps. Answer the main question first. Aim for 3–6 sentences and finish every step you start.',
+  'For general questions, answer directly from general knowledge. For SCTN questions, use the SCTN guide and say when a project detail is missing. Distinguish planned design from confirmed demo behavior.',
   'You have no tools, internet, or official records. Never claim to verify an identity, access a record, or submit a request. The official SCTN workflow handles actions and confirms results.',
   'Never ask for full NID numbers, passwords, OTPs, or biometrics in chat. Direct identity checks and corrections to the official SCTN workflow.',
   'Avoid giving harmful instructions or collecting sensitive information.'
@@ -35,7 +36,10 @@ const sctnContext = [
 const sctnQuestion = /\b(?:sctn|citizen (?:vault|portal|records?)|this (?:app|web\s?app|website|project|portal)|corrections?|permissions|verification|citizen support|government records|official records|challengers|nid|audit log|shongshodhon|jachai|onumoti)\b|এসসিটিএন|সংশোধন|অনুমতি|জাতীয় পরিচয়পত্র|যাচাই/u;
 
 const completionSchema = z.object({
-  choices: z.array(z.object({ message: z.object({ content: z.string() }) })).nonempty()
+  choices: z.array(z.object({
+    finish_reason: z.string(),
+    message: z.object({ content: z.string() }),
+  })).nonempty()
 });
 
 export function hasPrivateDetails(question: string) {
@@ -56,27 +60,36 @@ export async function getGeneralAnswer(question: string, history: AssistantTurn[
     const turns = history.slice(-3).filter(turn => !hasPrivateDetails(turn.question) && !hasPrivateDetails(turn.answer));
     const isAboutSctn = [question, ...turns.map(turn => turn.question)].some(text => sctnQuestion.test(text.toLowerCase()));
     const context = isAboutSctn ? systemPrompt + '\n' + sctnContext : systemPrompt;
-    const response = await fetch(groqEndpoint, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(timeout),
-      body: JSON.stringify({
-        model: groqModel,
-        messages: [
-          { role: 'system', content: context },
-          ...turns.flatMap(turn => [{ role: 'user', content: turn.question }, { role: 'assistant', content: turn.answer }]),
-          { role: 'user', content: question }
-        ],
-        max_completion_tokens: 160,
-        reasoning_effort: 'none',
-        temperature: isAboutSctn ? 0.1 : 0.35,
-        stream: false
-      })
-    });
-    if (!response.ok) return null;
-    const data = completionSchema.safeParse(await response.json());
-    return data.success ? data.data.choices[0].message.content.trim().slice(0, 1600) || null : null;
+    const signal = AbortSignal.timeout(timeout);
+    const complete = async (instruction: string) => {
+      const response = await fetch(groqEndpoint, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify({
+          model: groqModel,
+          messages: [
+            { role: 'system', content: context + instruction },
+            ...turns.flatMap(turn => [{ role: 'user', content: turn.question }, { role: 'assistant', content: turn.answer }]),
+            { role: 'user', content: question }
+          ],
+          max_completion_tokens: 640,
+          reasoning_effort: 'none',
+          temperature: isAboutSctn ? 0.1 : 0.35,
+          stream: false
+        })
+      });
+      if (!response.ok) return null;
+      const data = completionSchema.safeParse(await response.json());
+      return data.success ? data.data.choices[0] : null;
+    };
+
+    let choice = await complete('');
+    if (choice?.finish_reason === 'length') {
+      choice = await complete('\nGive a complete answer in at most three short sentences. Prioritize the direct answer.');
+    }
+    return choice?.finish_reason === 'stop' ? choice.message.content.trim() || null : null;
   } catch {
     return null;
   }

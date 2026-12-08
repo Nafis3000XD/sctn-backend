@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, authorizeRole, type AuthRequest } from '../middlewares/authMiddleware';
 import { validateBody } from '../middlewares/validate';
-import { getGeneralAnswer, hasPrivateDetails } from '../services/demoAssistant';
+import { getGeneralAnswer, hasPrivateDetails } from '../services/groqAssistant';
 
 const router = Router();
 const question = z.string().trim().min(1).max(300);

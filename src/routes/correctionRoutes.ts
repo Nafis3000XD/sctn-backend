@@ -132,6 +132,20 @@ adminCorrectionRoutes.get('/', async (req, res) => {
   res.json({ items: rows.map(row => correctionDto(row, true)), hasMore });
 });
 
+adminCorrectionRoutes.get('/summary', async (_req, res) => {
+  const where = { status: 'PENDING_REVIEW' };
+  const [pendingCount, recent] = await prisma.$transaction([
+    prisma.correctionRequest.count({ where }),
+    prisma.correctionRequest.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 20,
+      select: { id: true, createdAt: true },
+    }),
+  ]);
+  res.json({ pendingCount, recent });
+});
+
 for (const [router, admin] of [[citizenCorrectionRoutes, false], [adminCorrectionRoutes, true]] as const) {
   router.get('/:id', async (req, res) => {
     const scope = admin ? {} : ownerScope(req);

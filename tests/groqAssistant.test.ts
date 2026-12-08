@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getGeneralAnswer, hasPrivateDetails } from '../src/services/demoAssistant';
+import { getGeneralAnswer, hasPrivateDetails } from '../src/services/groqAssistant';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,7 +13,7 @@ describe('SCTN Groq general answers', () => {
   });
   it('sends an authenticated Qwen 3.8 request to Groq', async () => {
     const model = vi.fn().mockResolvedValue(Response.json({
-      choices: [{ message: { content: '  Air scatters blue light more strongly.  ' } }]
+      choices: [{ finish_reason: 'stop', message: { content: '  Air scatters blue light more strongly.  ' } }]
     }));
     vi.stubGlobal('fetch', model);
 
@@ -23,14 +23,14 @@ describe('SCTN Groq general answers', () => {
     expect(options.headers.Authorization).toBe('Bearer test-groq-key');
     expect(JSON.parse(options.body)).toMatchObject({
       model: 'qwen/qwen3.8-27b',
-      max_completion_tokens: 160,
+      max_completion_tokens: 640,
       reasoning_effort: 'none',
       messages: [{ role: 'system' }, { role: 'user', content: 'Why is the sky blue?' }]
     });
   });
 
   it('uses recent public conversation to answer follow-ups', async () => {
-    const model = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: 'An example.' } }] }));
+    const model = vi.fn().mockResolvedValue(Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'An example.' } }] }));
     vi.stubGlobal('fetch', model);
     await getGeneralAnswer('Can you give an example?', [
       { question: 'An older question', answer: 'An older answer' },
@@ -50,9 +50,25 @@ describe('SCTN Groq general answers', () => {
     ]);
   });
 
+  it('retries a truncated completion and returns only the completed answer', async () => {
+    const truncated = () => Response.json({ choices: [{ finish_reason: 'length', message: { content: 'First, open' } }] });
+    const model = vi.fn().mockImplementation(truncated)
+      .mockImplementationOnce(truncated)
+      .mockResolvedValueOnce(Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: 'Open Permissions to see requests.' } }],
+      }));
+    vi.stubGlobal('fetch', model);
+
+    await expect(getGeneralAnswer('How do permissions work?')).resolves.toBe('Open Permissions to see requests.');
+    expect(JSON.parse(model.mock.calls[1][1].body).messages[0].content).toContain('at most three short sentences');
+    expect(model.mock.calls[0][1].signal).toBe(model.mock.calls[1][1].signal);
+    await expect(getGeneralAnswer('How do permissions work?')).resolves.toBeNull();
+    expect(model).toHaveBeenCalledTimes(4);
+  });
+
   it('supplies project facts for SCTN questions only', async () => {
     const model = vi.fn().mockImplementation(async () => Response.json({
-      choices: [{ message: { content: 'Open My Correction Requests.' } }]
+      choices: [{ finish_reason: 'stop', message: { content: 'Open My Correction Requests.' } }]
     }));
     vi.stubGlobal('fetch', model);
 
@@ -82,7 +98,7 @@ describe('SCTN Groq general answers', () => {
   it('uses Groq in production and blocks private data at the provider boundary', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const model = vi.fn().mockResolvedValue(Response.json({
-      choices: [{ message: { content: 'Moon and Sun gravity cause tides.' } }]
+      choices: [{ finish_reason: 'stop', message: { content: 'Moon and Sun gravity cause tides.' } }]
     }));
     vi.stubGlobal('fetch', model);
 
