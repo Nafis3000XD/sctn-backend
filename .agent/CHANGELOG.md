@@ -29,3 +29,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Summarize pending corrections for the admin dashboard and notification bell. Give Groq sufficient output space and retry truncated answers within the request deadline. Remove redundant seed scripts and name the chat service for its Groq provider.
 - Verified 92 local tests, type checks, lint, frontend build, and local browser flows. Live Groq was checked locally. A separate production-mode Caddy smoke test used a temporary SQLite database and a mocked Groq response. This branch is the paired GitHub source release.
+
+## 2026-12-08 VM branch leftovers
+
+- Removed the empty public-directory placeholder and corrected the setup instructions to reference Groq.
+- Checked references against the current VM files.

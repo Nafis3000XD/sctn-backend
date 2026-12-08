@@ -2,7 +2,7 @@
 
 This branch contains the tested local demo. See the [matching frontend branch](https://github.com/Nafis3000XD/sctn-frontend/tree/sctn-2.0-vm-demo-2026-12-08).
 
-Copy .env.example to .env, run npm ci, run npx prisma migrate deploy, then npm run dev. See [ASSISTANT.md](ASSISTANT.md) for the optional local model.
+Copy .env.example to .env, run npm ci, run npx prisma migrate deploy, then npm run dev. See [ASSISTANT.md](ASSISTANT.md) to configure Groq for the SCTN Assistant.
 
 Run npm test for this component. Use Node.js 22 or later.
 
