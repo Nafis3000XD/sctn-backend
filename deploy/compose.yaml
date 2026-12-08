@@ -20,15 +20,17 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       NODE_ENV: production
+      PORT: "3000"
+      SCTN_DATABASE_URL: file:/data/sctn.db
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       SCTN_TRUST_PROXY: "1"
       AUTO_SEED: "false"
       DEMO_CORRECTION_VERIFICATION: "false"
-      SCTN_ASSISTANT_ENABLED: "1"
-      SCTN_ASSISTANT_ORIGIN: http://assistant:8094
-      SCTN_ASSISTANT_TIMEOUT_MS: "30000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
       interval: 15s
@@ -37,40 +39,10 @@ services:
       start_period: 20s
     volumes:
       - vault_data:/data
-    networks: [web, inference]
-
-  assistant:
-    image: ghcr.io/ggml-org/llama.cpp:server-b13024@sha256:9e7c030bddeb9cbaff272a4998bae7ddc6fb27fe218046d32be994beb87fe167
-    restart: unless-stopped
-    command:
-      - --model
-      - /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8094"
-      - --ctx-size
-      - "8192"
-      - --threads
-      - "${SCTN_MODEL_THREADS:-4}"
-      - --parallel
-      - "2"
-      - --no-webui
-      - --log-verbosity
-      - "1"
-    volumes:
-      - type: bind
-        source: ./models
-        target: /models
-        read_only: true
-        bind:
-          create_host_path: false
-    networks: [inference]
+    networks: [web]
 
 networks:
   web:
-  inference:
-    internal: true
 
 volumes:
   vault_data:

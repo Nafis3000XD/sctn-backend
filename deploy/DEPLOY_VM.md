@@ -1,8 +1,8 @@
 # Run SCTN 2.O on a VM
 
-This setup runs Caddy and the Vite frontend, Express with SQLite, and the Qwen2.5 1.5B assistant on one Linux VM. Use an x86-64 VM with Docker Engine and the Docker Compose plugin. A CPU-only VM with 4 vCPUs and 8 GB RAM is a starting point for a small demo. The model download is about 1.12 GB.
+This setup runs Caddy and the Vite frontend, plus Express with SQLite, on one Linux VM. The backend uses Groq Qwen 3.8 27B over HTTPS for general chat. Use Docker Engine and the Docker Compose plugin.
 
-Only Caddy publishes ports. The API and model communicate over Docker networks. The SQLite database and uploads share a persistent volume. This setup runs one backend instance.
+Only Caddy publishes ports. The API is private to the Compose network. The backend needs outbound HTTPS access to api.groq.com. The SQLite database and uploads share a persistent volume. This setup runs one backend instance.
 
 ## Configure the VM
 
@@ -13,19 +13,26 @@ Point your domain's DNS record at the VM and allow inbound TCP ports 80 and 443.
     openssl rand -hex 32
     nano .env
 
-Enter your domain as SCTN_SITE_ADDRESS and paste the generated value as JWT_SECRET. Set SCTN_MODEL_THREADS to fit the VM CPU.
+Enter your domain as SCTN_SITE_ADDRESS and paste the generated value as JWT_SECRET.
 
-## Download the model and start SCTN
+## Configure Groq and start SCTN
 
-    mkdir -p models
-    curl --fail --location --retry 3 --output models/qwen2.5-1.5b-instruct-q4_k_m.gguf.part \
-      https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf
-    printf '%s\n' '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  models/qwen2.5-1.5b-instruct-q4_k_m.gguf.part' | sha256sum -c - &&
-    mv models/qwen2.5-1.5b-instruct-q4_k_m.gguf.part models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+Create a [Groq API key](https://console.groq.com/keys). Create backend/.env if it does not exist, set its permissions, and add a line for the key.
+
+    touch backend/.env
+    chmod 600 backend/.env
+    nano backend/.env
+
+Add this setting inside backend/.env.
+
+    GROQ_API_KEY=your_groq_key_here
+
+Replace the placeholder in backend/.env. Keep root .env for the domain and JWT secret. Run the following commands from the Compose directory.
+
     docker compose config --quiet
-    docker compose up -d --build --wait
+    docker compose up -d --build --remove-orphans --wait
 
-Run the move only after the checksum passes. The backend applies Prisma migrations before starting. Compose sets NODE_ENV to production and explicitly enables the assistant at its private container address.
+The backend runs in production, applies Prisma migrations on startup, and reads its Groq key from backend/.env. The remove-orphans flag retires the old model container when upgrading the previous SCTN stack.
 
 ## Create the first administrator
 
@@ -44,10 +51,9 @@ Demo account seeding and simulated correction verification are disabled. Citizen
 
     docker compose ps
     curl --fail https://sctn.example.com/healthz
-    docker compose exec -T backend node -e "fetch('http://assistant:8094/health').then(async r => { console.log(await r.text()); if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"
 
-Replace the example domain with yours. Sign in as a citizen and ask a general question such as “How do tides work?” to test the actual model path. Portal guidance has quick replies that can work while the model is still loading.
+Replace the example domain with yours. Sign in as a citizen and ask a general question such as “How do tides work?” to test the Groq path. If general answers are unavailable, check backend/.env, outbound HTTPS, and your Groq free-plan limits. Local portal guidance and correction workflows can still run.
 
-For an update, back up the vault_data volume during a maintenance window with the backend stopped. Restore the database and uploads together if a rollback requires them. Run docker compose up -d --build --wait after copying the new source. Keep the volume when replacing containers.
+For an update, back up the vault_data volume during a maintenance window with the backend stopped. Restore the database and uploads together if a rollback requires them. Run docker compose up -d --build --remove-orphans --wait after copying the new source. Keep the volume when replacing containers.
 
-[Docker Compose startup order](https://docs.docker.com/compose/how-tos/startup-order) · [Caddy HTTPS](https://caddyserver.com/docs/automatic-https) · [Qwen model files](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/main)
+[Docker Compose startup order](https://docs.docker.com/compose/how-tos/startup-order) · [Caddy HTTPS](https://caddyserver.com/docs/automatic-https) · [Groq Qwen model](https://console.groq.com/docs/model/qwen/qwen3.8-27b)

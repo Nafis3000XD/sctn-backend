@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGeneralAnswer, hasPrivateDetails } from '../src/services/demoAssistant';
 
 afterEach(() => {
@@ -6,9 +6,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('SCTN local general answers', () => {
-  it('sends one short question to the loopback model', async () => {
-    vi.stubEnv('SCTN_DEMO_ASSISTANT_PORT', '8094');
+describe('SCTN Groq general answers', () => {
+  beforeEach(() => {
+    vi.stubEnv('GROQ_API_KEY', 'test-groq-key');
+    vi.stubEnv('SCTN_ASSISTANT_ENABLED', '');
+  });
+  it('sends an authenticated Qwen 3.8 request to Groq', async () => {
     const model = vi.fn().mockResolvedValue(Response.json({
       choices: [{ message: { content: '  Air scatters blue light more strongly.  ' } }]
     }));
@@ -16,9 +19,12 @@ describe('SCTN local general answers', () => {
 
     await expect(getGeneralAnswer('Why is the sky blue?')).resolves.toBe('Air scatters blue light more strongly.');
     const [url, options] = model.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:8094/v1/chat/completions');
+    expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(options.headers.Authorization).toBe('Bearer test-groq-key');
     expect(JSON.parse(options.body)).toMatchObject({
-      max_tokens: 160,
+      model: 'qwen/qwen3.8-27b',
+      max_completion_tokens: 160,
+      reasoning_effort: 'none',
       messages: [{ role: 'system' }, { role: 'user', content: 'Why is the sky blue?' }]
     });
   });
@@ -63,33 +69,30 @@ describe('SCTN local general answers', () => {
     expect(prompt(1)).not.toContain('Profile shows read-only');
   });
 
-  it('handles an unavailable model and disables general inference in production', async () => {
+  it('handles an unavailable API and never sends requests without a key', async () => {
     const model = vi.fn().mockRejectedValue(new Error('Unavailable'));
     vi.stubGlobal('fetch', model);
     await expect(getGeneralAnswer('Why do leaves change color?')).resolves.toBeNull();
     model.mockClear();
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SCTN_ASSISTANT_ENABLED', '');
+    vi.stubEnv('GROQ_API_KEY', '   ');
     await expect(getGeneralAnswer('Why do leaves change color?')).resolves.toBeNull();
     expect(model).not.toHaveBeenCalled();
   });
 
-  it('enables the private model endpoint in production when configured', async () => {
+  it('uses Groq in production and blocks private data at the provider boundary', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SCTN_ASSISTANT_ENABLED', '1');
-    vi.stubEnv('SCTN_ASSISTANT_ORIGIN', 'http://assistant:8094');
     const model = vi.fn().mockResolvedValue(Response.json({
       choices: [{ message: { content: 'Moon and Sun gravity cause tides.' } }]
     }));
     vi.stubGlobal('fetch', model);
 
     await expect(getGeneralAnswer('What causes tides?')).resolves.toContain('gravity');
-    expect(model.mock.calls[0][0]).toBe('http://assistant:8094/v1/chat/completions');
-    vi.stubEnv('SCTN_ASSISTANT_ORIGIN', 'http://assistant:8094/other');
+    await expect(getGeneralAnswer('My NID is 1234567890')).resolves.toBeNull();
+    await expect(getGeneralAnswer('Call me at +880 1712 345678')).resolves.toBeNull();
+    vi.stubEnv('SCTN_ASSISTANT_ENABLED', '0');
     await expect(getGeneralAnswer('What causes tides?')).resolves.toBeNull();
     expect(model).toHaveBeenCalledTimes(1);
   });
-
   it('detects personal details before inference', () => {
     expect(hasPrivateDetails('The code is ১২৩৪৫৬')).toBe(true);
     expect(hasPrivateDetails('Email me at test@example.invalid')).toBe(true);

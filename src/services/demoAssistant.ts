@@ -39,48 +39,37 @@ const completionSchema = z.object({
 });
 
 export function hasPrivateDetails(question: string) {
-  return /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|[0-9০-৯]{6,}|\b(?:my )?(?:password|passcode|otp|pin|nid|passport number)\s*(?:is|:|=)\s*\S|পাসওয়ার্ড|ওটিপি/iu.test(question);
+  return /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|[0-9০-৯]{6,}|\bSCTN-(?:CR-)?[0-9a-f-]{6,}\b|\+?[0-9০-৯]{2,4}[ .-][0-9০-৯]{2,4}[ .-][0-9০-৯]{4,}|\b(?:my )?(?:password|passcode|otp|pin|nid|passport number)\s*(?:is|:|=)\s*\S|পাসওয়ার্ড|ওটিপি/iu.test(question);
 }
 
 export type AssistantTurn = { question: string; answer: string };
 
-function assistantEndpoint(): string | null {
-  const enabled = process.env.SCTN_ASSISTANT_ENABLED;
-  if (enabled === '0' || (process.env.NODE_ENV === 'production' && enabled !== '1')) return null;
-  const configured = process.env.SCTN_ASSISTANT_ORIGIN;
-  const port = Number(process.env.SCTN_DEMO_ASSISTANT_PORT ?? 8094);
-  if (!configured && (!Number.isInteger(port) || port < 1 || port > 65535)) return null;
-  try {
-    const origin = new URL(configured || 'http://127.0.0.1:' + port);
-    if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password ||
-        origin.pathname !== '/' || origin.search || origin.hash) return null;
-    return new URL('/v1/chat/completions', origin).toString();
-  } catch {
-    return null;
-  }
-}
+const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
+const groqModel = 'qwen/qwen3.8-27b';
 
 export async function getGeneralAnswer(question: string, history: AssistantTurn[] = []): Promise<string | null> {
-  const endpoint = assistantEndpoint();
-  if (!endpoint) return null;
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey || process.env.SCTN_ASSISTANT_ENABLED === '0' || hasPrivateDetails(question)) return null;
   const timeout = Number(process.env.SCTN_ASSISTANT_TIMEOUT_MS ?? 12_000);
   if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60_000) return null;
   try {
     const turns = history.slice(-3).filter(turn => !hasPrivateDetails(turn.question) && !hasPrivateDetails(turn.answer));
     const isAboutSctn = [question, ...turns.map(turn => turn.question)].some(text => sctnQuestion.test(text.toLowerCase()));
     const context = isAboutSctn ? systemPrompt + '\n' + sctnContext : systemPrompt;
-    const response = await fetch(endpoint, {
+    const response = await fetch(groqEndpoint, {
       method: 'POST',
       redirect: 'error',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(timeout),
       body: JSON.stringify({
+        model: groqModel,
         messages: [
           { role: 'system', content: context },
           ...turns.flatMap(turn => [{ role: 'user', content: turn.question }, { role: 'assistant', content: turn.answer }]),
           { role: 'user', content: question }
         ],
-        max_tokens: 160,
+        max_completion_tokens: 160,
+        reasoning_effort: 'none',
         temperature: isAboutSctn ? 0.1 : 0.35,
         stream: false
       })
