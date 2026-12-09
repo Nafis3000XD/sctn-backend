@@ -34,3 +34,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Removed the empty public-directory placeholder and corrected the setup instructions to reference Groq.
 - Checked references against the current VM files.
+
+## 2026-12-09 Hosted sign-in
+
+- Document separate VM accounts and add an operator-only reset for an existing active admin. Revoke that admin’s sessions and reject a sign-in if the verified password changes before issuing a session.
+- Verified local unit tests, browser sign-in and error states, and a production-mode Caddy/SQLite smoke test. The optimized VM branch contains the source update.

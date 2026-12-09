@@ -9,3 +9,5 @@ Run npm test for this component. Use Node.js 22 or later.
 ## Deploy both components on a VM
 
 Clone the two matching branches into sibling directories named backend and frontend. Copy backend/deploy/compose.yaml and backend/deploy/.env.vm.example into their parent directory. Run the commands in [the VM guide](deploy/DEPLOY_VM.md) from that parent directory.
+
+The hosted stack uses a separate SQLite database. Register citizen accounts on the deployed site and [create or recover an administrator](deploy/DEPLOY_VM.md#create-the-first-administrator) from the VM.

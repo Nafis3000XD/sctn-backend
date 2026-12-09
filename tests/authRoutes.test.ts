@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import bcrypt from 'bcrypt';
 
+const { findCurrentUser } = vi.hoisted(() => ({ findCurrentUser: vi.fn() }));
+
 // Mock Prisma so the full Express app (routes + middleware + controllers) can be
 // exercised in-process via supertest without a real database.
 vi.mock('../src/db', () => ({
   default: {
     user: { findUnique: vi.fn() },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
-    $transaction: (fn: (db: unknown) => unknown) => fn({ authSession: {
+    $transaction: (fn: (db: unknown) => unknown) => fn({ user: { findUnique: findCurrentUser }, authSession: {
       deleteMany: vi.fn(), create: vi.fn().mockResolvedValue({ id: 'session-id' }),
     } }),
   }
@@ -29,7 +31,10 @@ const activeAdmin = async (password = 'secret123') => ({
   citizenProfile: null
 });
 
-beforeEach(() => findUnique.mockReset());
+beforeEach(() => {
+  findUnique.mockReset();
+  findCurrentUser.mockReset().mockResolvedValue({ id: 'u1' });
+});
 
 describe('POST /api/auth/login', () => {
   it('returns 200 and a token for valid credentials', async () => {
@@ -44,6 +49,19 @@ describe('POST /api/auth/login', () => {
     findUnique.mockResolvedValue(await activeAdmin());
     const res = await request(app).post('/api/auth/login').send({ email: 'a@b.com', password: 'wrong-password' });
     expect(res.status).toBe(401);
+  });
+
+  it('does not issue a session if the verified password changed before session creation', async () => {
+    const user = await activeAdmin();
+    findUnique.mockResolvedValue(user);
+    findCurrentUser.mockResolvedValue(null);
+    const res = await request(app).post('/api/auth/login').send({ email: 'a@b.com', password: 'secret123' });
+    expect(res.status).toBe(401);
+    expect(res.body.token).toBeUndefined();
+    expect(findCurrentUser).toHaveBeenCalledWith({
+      where: { id: user.id, passwordHash: user.passwordHash, isActive: true },
+      select: { id: true },
+    });
   });
 
   it('returns 403 for a deactivated account', async () => {

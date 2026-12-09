@@ -107,7 +107,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const token = await issueSession(user, req.ip);
+  const token = await issueSession(user, req.ip, user.passwordHash);
+  if (!token) {
+    res.status(401).json({ message: 'Invalid email or password' });
+    return;
+  }
 
   // Audit login
   await prisma.auditLog.create({
