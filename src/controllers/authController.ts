@@ -6,6 +6,7 @@ import prisma from '../db';
 import { sessionLifetimeSeconds, setMediaSession } from '../utils/mediaSession';
 import { removeUploads, saveUpload } from '../utils/upload';
 import { getJwtSecret, AuthRequest } from '../middlewares/authMiddleware';
+import { recordCorrectionSession } from '../utils/correctionSession';
 import { generateCitizenId } from '../utils/generateCitizenId';
 
 export const registerCitizen = async (req: Request, res: Response): Promise<void> => {
@@ -56,11 +57,14 @@ export const registerCitizen = async (req: Request, res: Response): Promise<void
       }
     });
 
+    const sessionId = randomUUID();
     const token = jwt.sign(
       { userId: newUser.id, role: newUser.role },
       getJwtSecret(),
-      { expiresIn: sessionLifetimeSeconds, jwtid: randomUUID() }
+      { expiresIn: sessionLifetimeSeconds, jwtid: sessionId }
     );
+
+    await recordCorrectionSession(req, res, newUser.id, sessionId);
 
     // Audit registration
     await prisma.auditLog.create({
@@ -117,15 +121,19 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
+      if (user.role === 'Citizen') await prisma.correctionLoginFailure.create({ data: { userId: user.id } });
       res.status(401).json({ message: 'Invalid email or password' });
       return;
     }
 
+    const sessionId = randomUUID();
     const token = jwt.sign(
       { userId: user.id, role: user.role },
       getJwtSecret(),
-      { expiresIn: sessionLifetimeSeconds, jwtid: randomUUID() }
+      { expiresIn: sessionLifetimeSeconds, jwtid: sessionId }
     );
+
+    if (user.role === 'Citizen') await recordCorrectionSession(req, res, user.id, sessionId);
 
     // Audit login
     await prisma.auditLog.create({

@@ -9,3 +9,7 @@ Run `npm test` for backend checks. See the [integration runbook](https://github.
 ## Deployment
 
 See [Docker VM and Vercel setup](.agent/DEPLOYMENT.md).
+
+## Name spelling corrections
+
+See [local setup, reviewer assignment, and demo fixtures](.agent/NAME_CORRECTIONS.md).

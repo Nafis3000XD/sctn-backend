@@ -38,7 +38,6 @@ export const categories: Record<ChangeCategory, { label: string; words: string; 
     label: "Personal Info",
     words: "profile personal basic name phone mobile birth dob gender address blood nationality citizenship marital religion emergency contact",
     fields: [
-      text("fullName", "Full Name", 120, false, true),
       text("phone", "Phone Number"),
       dateField("dob", "Date of Birth", true),
       choice("gender", "Gender", ["Male","Female","Other"]),

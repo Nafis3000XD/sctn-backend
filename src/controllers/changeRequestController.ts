@@ -132,6 +132,10 @@ const summarySelect = {
 export const submitCorrection: RequestHandler = async (req: AuthRequest, res) => {
   const userId = req.user!.userId;
   const { verification, category, changes, reason }: z.infer<typeof submitCorrectionSchema> = req.body;
+  if (category === 'PERSONAL' && Object.hasOwn(changes, 'fullName')) {
+    res.status(400).json({ message: 'Use Request a name correction for full name spelling changes.' });
+    return;
+  }
   const { context, network } = accountContext(req);
   let grant: z.infer<typeof grantSchema>;
   try {
@@ -313,6 +317,9 @@ export const reviewCorrection: RequestHandler = async (req: AuthRequest, res) =>
         const prior = request.priorValues as Record<string, ChangeValue>;
         if (Object.entries(prior).some(([key, value]) => valueFor(current, key) !== value)) {
           throw new ReviewConflict('The saved information changed since submission. Decline this request and ask the citizen to resubmit.');
+        }
+        if (request.category === 'PERSONAL' && Object.hasOwn(request.proposedValues as Record<string, unknown>, 'fullName')) {
+          throw new ReviewConflict('Legacy name changes cannot be applied. Ask the citizen to submit a name correction.');
         }
         const proposed = validateChanges(request.category, request.proposedValues as Record<string, unknown>);
         if (Object.keys(proposed.errors).length || Object.keys(validateRelatedDates(current, proposed.changes)).length) {

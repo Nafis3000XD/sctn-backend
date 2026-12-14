@@ -10,3 +10,7 @@
 - 2026-11-20 deployment packaging. Root Dockerfile runs Express and Prisma migrations. Vercel runs Express as a function with a separately configured PostgreSQL database. See [deployment setup](DEPLOYMENT.md).
 
 - 2026-11-20 health monitoring. The standalone backend image probes the existing PostgreSQL-backed `/healthz` at its configured port. The VM Compose stack inherits that probe. External monitors can use the public HTTPS endpoint.
+
+- 2026-12-05. Name spelling corrections use separately tracked attempts, session-bound verification, and per-citizen reviewer scope. New requests never update the source profile during approval. The local recovery fixture requires explicit demo mode. Migrations 2 and 3 add name-correction persistence and verified device history. See [local run and operations](NAME_CORRECTIONS.md).
+
+- Jinix snapshot preserves PostgreSQL startup settings and includes the authenticated Groq Assistant route.

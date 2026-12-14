@@ -26,3 +26,7 @@ For runtime variables, Render paths, safe release steps, and SSH limits, see the
 ## Deployment entry points
 
 Root Dockerfile runs Express and Prisma migrations. Vercel runs Express as a function with a separately configured PostgreSQL database. See [deployment setup](DEPLOYMENT.md).
+
+## Name spelling corrections
+
+Name corrections use the active citizen's linked profile for the current name. The API stores attempts, passkey challenges, High flags, requests, and reviewer events independently from source records. Per-citizen scopes protect the name review queue. See the [policy and local runbook](NAME_CORRECTIONS.md).

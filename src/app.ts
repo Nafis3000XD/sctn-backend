@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import multer from 'multer';
 import prisma from './db';
+import assistantRoutes from './routes/assistantRoutes';
 import authRoutes from './routes/authRoutes';
 import citizenRoutes from './routes/citizenRoutes';
 import documentRoutes from './routes/documentRoutes';
@@ -52,6 +53,7 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 app.use('/api/auth', authRoutes);
+app.use('/api/assistant', assistantRoutes);
 app.use('/api/citizen', citizenRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/consent', consentRoutes);

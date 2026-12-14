@@ -18,6 +18,18 @@ model User {
   createdAt      DateTime @default(now())
   supportStatus  String   @default("Open") // Open, Closed
 
+  correctionRecoveryAt DateTime?
+  correctionDevices CorrectionDevice[]
+  correctionSessions CorrectionSession[]
+  correctionLoginFailures CorrectionLoginFailure[]
+  correctionPasskeys CorrectionPasskey[]
+  correctionEnrollments CorrectionPasskeyEnrollment[]
+  nameCorrectionAttempts NameCorrectionAttempt[]
+  nameCorrectionEvents NameCorrectionEvent[]
+  correctionReviewScopes NameCorrectionReviewerScope[] @relation("NameCorrectionReviewer")
+  correctionCitizenScopes NameCorrectionReviewerScope[] @relation("NameCorrectionScopeCitizen")
+
+
   changeRequests  ProfileChangeRequest[] @relation("ChangeRequestCitizen")
   changeReviews   ProfileChangeRequest[] @relation("ChangeRequestReviewer")
   uploads         UploadedFile[]
@@ -394,4 +406,136 @@ model ProfileChangeRequest {
 
   @@index([citizenId, createdAt])
   @@index([status, createdAt])
+}
+
+
+enum NameCorrectionRisk {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum NameCorrectionStatus {
+  PENDING
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+}
+
+model CorrectionDevice {
+  userId    String
+  digest    String
+  createdAt DateTime @default(now())
+  lastSeen  DateTime @default(now())
+  recognizedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, digest])
+}
+
+model CorrectionSession {
+  id               String    @id
+  userId           String
+  authenticatedAt  DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  deviceDigest     String
+  recognizedDevice Boolean
+  networkDigest    String?
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model CorrectionLoginFailure {
+  id        String   @id @default(uuid())
+  userId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CorrectionPasskey {
+  id             String   @id
+  userId         String
+  publicKey      Bytes
+  counter        BigInt
+  transports     String[]
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CorrectionPasskeyEnrollment {
+  id        String   @id
+  userId    String
+  challenge String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NameCorrectionAttempt {
+  id                String             @id @default(uuid())
+  citizenId         String
+  sessionId         String
+  risk              NameCorrectionRisk
+  riskReasons       String[]
+  createdAt         DateTime           @default(now())
+  expiresAt         DateTime
+  passwordAt        DateTime?
+  deviceVerifiedAt  DateTime?
+  permissionUntil   DateTime?
+  challenge         String?
+  challengeUntil    DateTime?
+  citizen           User               @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  request           NameCorrectionRequest?
+  flag              NameCorrectionFlag?
+
+  @@index([citizenId, sessionId, expiresAt])
+}
+
+model NameCorrectionFlag {
+  attemptId String                @id
+  createdAt DateTime              @default(now())
+  attempt   NameCorrectionAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+model NameCorrectionRequest {
+  id           String                @id @default(uuid())
+  attemptId    String                @unique
+  currentName  String
+  proposedName String
+  reason       String
+  status       NameCorrectionStatus  @default(PENDING)
+  submittedAt  DateTime              @default(now())
+  appliedAt    DateTime?
+  attempt      NameCorrectionAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  events       NameCorrectionEvent[]
+
+  @@index([status, submittedAt])
+}
+
+model NameCorrectionEvent {
+  id        String                @id @default(uuid())
+  requestId String
+  actorId   String
+  action    String
+  reason    String
+  createdAt DateTime              @default(now())
+  request   NameCorrectionRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor     User                  @relation(fields: [actorId], references: [id])
+
+  @@index([requestId, createdAt])
+}
+
+model NameCorrectionReviewerScope {
+  reviewerId String
+  citizenId  String
+  reviewer   User @relation("NameCorrectionReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  citizen    User @relation("NameCorrectionScopeCitizen", fields: [citizenId], references: [id], onDelete: Cascade)
+
+  @@id([reviewerId, citizenId])
+  @@index([citizenId])
 }

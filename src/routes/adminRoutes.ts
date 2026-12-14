@@ -1,3 +1,4 @@
+import { decideNameCorrection, decisionSchema, readReviewRequest, reviewQueue } from '../controllers/nameCorrectionController';
 import { listCorrections, pendingCorrectionsCount, reviewCorrection, reviewCorrectionSchema } from '../controllers/changeRequestController';
 import { Router } from 'express';
 import { validateBody } from '../middlewares/validate';
@@ -22,6 +23,10 @@ const router = Router();
 
 router.use(authenticate);
 router.use(authorizeRole(['Admin']));
+
+router.get('/name-corrections', reviewQueue);
+router.get('/name-corrections/:id', readReviewRequest);
+router.post('/name-corrections/:id/decision', validateBody(decisionSchema), decideNameCorrection);
 
 router.get('/stats', getDashboardStats);
 router.get('/change-requests', listCorrections(true));

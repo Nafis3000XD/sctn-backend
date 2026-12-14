@@ -12,7 +12,7 @@ async function start() {
     throw new Error('PORT must be a valid port number');
   }
 
-  const server = app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, process.env.SCTN_BIND_HOST || '0.0.0.0', () => {
     console.log(`SCTN listening on port ${port}`);
   });
   server.on('error', (error) => {

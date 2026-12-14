@@ -10,11 +10,11 @@ const routeImports = new Map(
 );
 const access = {
   authRoutes: 'Registration and login are public and rate-limited. Logout clears the media cookie. Profile-picture requires a bearer session.',
-  citizenRoutes: 'Citizen bearer session. Verification rechecks the password and binds a short-lived grant to the current session and IP. Lists and submissions are scoped to the caller.',
+  citizenRoutes: 'Citizen bearer session. Name corrections use a server-side attempt tied to the current session and a risk-based password and passkey policy. Lists and submissions are scoped to the caller.',
   documentRoutes: 'Citizen bearer session. Upload accepts multipart field document and type metadata.',
   consentRoutes: 'Citizen bearer session. Consent controllers enforce ownership.',
   verifierRoutes: 'Verifier or Admin bearer session. Individual routes and controllers enforce narrower role and consent rules.',
-  adminRoutes: 'Admin bearer session. Admin decisions atomically apply approved corrections.',
+  adminRoutes: 'Admin bearer session. Name corrections are scoped by assigned citizen and approvals await source update. Legacy corrections use their existing review flow.',
   uploadRoutes: 'Bearer session or scoped media cookie with file owner, authority or prescription consent checks.'
 };
 

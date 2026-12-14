@@ -12,6 +12,7 @@ export function getJwtSecret(): string {
 }
 
 export interface AuthRequest extends Request {
+  sessionId?: string;
   user?: { userId: string; role: string };
 }
 
@@ -27,12 +28,14 @@ function authenticateRequest(allowMediaCookie: boolean) {
     }
 
     let userId: string;
+    let sessionId: string | undefined;
     try {
       const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
       if (typeof decoded === 'string' || typeof decoded.userId !== 'string') {
         throw new Error('Invalid session');
       }
       userId = decoded.userId;
+      sessionId = typeof decoded.jti === 'string' ? decoded.jti : undefined;
     } catch {
       res.status(401).json({ message: 'Invalid or expired token' });
       return;
@@ -51,6 +54,7 @@ function authenticateRequest(allowMediaCookie: boolean) {
       return;
     }
 
+    req.sessionId = sessionId;
     req.user = { userId: user.id, role: user.role };
     next();
   };

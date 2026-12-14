@@ -35,12 +35,21 @@ Source: [route file](../src/routes/authRoutes.ts)
 
 ## /api/citizen
 
-Citizen bearer session. Verification rechecks the password and binds a short-lived grant to the current session and IP. Lists and submissions are scoped to the caller.
+Citizen bearer session. Name corrections use a server-side attempt tied to the current session and a risk-based password and passkey policy. Lists and submissions are scoped to the caller.
 
 Source: [route file](../src/routes/citizenRoutes.ts)
 
 | Method | Path |
 | --- | --- |
+| GET | /api/citizen/name-corrections |
+| POST | /api/citizen/name-corrections/attempts |
+| POST | /api/citizen/name-corrections/attempts/:id/password |
+| POST | /api/citizen/name-corrections/attempts/:id/passkey/options |
+| POST | /api/citizen/name-corrections/attempts/:id/passkey/verify |
+| POST | /api/citizen/name-corrections/attempts/:id/submit |
+| POST | /api/citizen/name-corrections/:id/information |
+| POST | /api/citizen/correction-passkeys/options |
+| POST | /api/citizen/correction-passkeys/verify |
 | GET | /api/citizen/profile |
 | GET | /api/citizen/alerts |
 | GET | /api/citizen/change-requests |
@@ -103,12 +112,15 @@ Source: [route file](../src/routes/verifierRoutes.ts)
 
 ## /api/admin
 
-Admin bearer session. Admin decisions atomically apply approved corrections.
+Admin bearer session. Name corrections are scoped by assigned citizen and approvals await source update. Legacy corrections use their existing review flow.
 
 Source: [route file](../src/routes/adminRoutes.ts)
 
 | Method | Path |
 | --- | --- |
+| GET | /api/admin/name-corrections |
+| GET | /api/admin/name-corrections/:id |
+| POST | /api/admin/name-corrections/:id/decision |
 | GET | /api/admin/stats |
 | GET | /api/admin/change-requests |
 | GET | /api/admin/change-requests/pending-count |
